@@ -1,0 +1,200 @@
+---
+title: "Dieta, sexo e ganho de peso em suínos"
+subtitle: "ANOVA com dois fatores em blocos"
+author: "Víctor Marcellus | Análise de dados, graduando em Estatística"
+date: today
+date-format: "DD/MM/YYYY"
+lang: pt-BR
+format:
+  html:
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+# Pacotes (o agridat precisa ser instalado uma vez: install.packages("agridat"))
+library(dplyr)
+library(ggplot2)
+library(knitr)
+library(agridat)
+
+# Dados: ganho de peso em 16 semanas = peso final - peso inicial (libras)
+data(woodman.pig)
+dados <- woodman.pig %>%
+  mutate(pen = factor(pen),
+         treatment = factor(treatment),
+         sex = factor(sex),
+         ganho = weight2 - weight1)
+
+# Modelo: baias (blocos) + dieta + sexo + interação dieta x sexo
+modelo <- aov(ganho ~ pen + treatment * sex, data = dados)
+tab <- as.data.frame(summary(modelo)[[1]])
+rownames(tab) <- trimws(rownames(tab))
+
+# Funções auxiliares para escrever números no padrão brasileiro
+br <- function(x, casas = 1) {
+  formatC(x, format = "f", digits = casas, big.mark = ".", decimal.mark = ",")
+}
+fmt_p <- function(p) ifelse(p < 0.001, "< 0,001", br(p, 3))
+valor_p <- function(termo) tab[termo, "Pr(>F)"]
+sig <- function(p) ifelse(p < 0.05, "há evidência de efeito", "não há evidência de efeito")
+medias_txt <- function(v) {
+  m <- tapply(dados$ganho, dados[[v]], mean)
+  paste0(names(m), ": ", br(m), " libras", collapse = "; ")
+}
+
+p_dieta <- valor_p("treatment")
+p_sexo <- valor_p("sex")
+p_inter <- valor_p("treatment:sex")
+```
+
+## Pergunta principal
+
+**O ganho de peso de suínos em 16 semanas depende da dieta (A, B ou C), do sexo do animal ou da combinação dos dois?**
+
+Para responder, o relatório compara o ganho de peso entre as dietas e entre os sexos e verifica se o efeito da dieta é diferente para machos e fêmeas.
+
+## Principais resultados
+
+Em um experimento com `r nrow(dados)` suínos, alimentados individualmente com três dietas, usando nível de significância de 5%. Diferenças sem evidência estatística podem ser apenas acaso:
+
+- **Dieta:** `r sig(p_dieta)` (valor-p `r fmt_p(p_dieta)`). Ganho médio por dieta: `r medias_txt("treatment")`.
+- **Sexo:** `r sig(p_sexo)` (valor-p `r fmt_p(p_sexo)`). Ganho médio por sexo: `r medias_txt("sex")`.
+- **Interação dieta × sexo:** `r ifelse(p_inter < 0.05, "há evidência de que o efeito da dieta depende do sexo", "não há evidência de que o efeito da dieta dependa do sexo")` (valor-p `r fmt_p(p_inter)`).
+
+## Dados e delineamento
+
+Os dados vêm do experimento de Woodman, Evans, Callow e Wishart (1936), disponível no pacote `agridat` do R. Participaram `r nrow(dados)` suínos, em 5 baias, com 6 animais por baia: 3 machos e 3 fêmeas. Cada animal recebeu uma de três dietas (A, B ou C) e foi alimentado individualmente. O ganho de peso é a diferença entre o peso na semana 16 e o peso inicial, em libras.
+
+As **baias** funcionam como blocos: agrupam animais criados em condições parecidas, para que diferenças entre baias não sejam confundidas com o efeito da dieta. Em cada baia aparece uma vez cada combinação de dieta e sexo.
+
+## Método
+
+Foi ajustada uma análise de variância (ANOVA) com blocos, dois fatores (dieta e sexo) e a interação entre eles:
+
+$$
+y_{ijk} = \mu + b_k + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk}
+$$
+
+em que $b_k$ é o efeito da baia (bloco), $\alpha_i$ é o efeito da dieta, $\beta_j$ é o efeito do sexo, $(\alpha\beta)_{ij}$ é a interação e $\varepsilon_{ijk}$ é o erro aleatório.
+
+## Ganho de peso por dieta e sexo
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.5
+ggplot(dados, aes(x = treatment, y = ganho, fill = sex)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.7, position = position_dodge(width = 0.8)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1, dodge.width = 0.8)) +
+  scale_fill_manual(values = c("#BFD7EA", "#FFC857")) +
+  labs(x = "Dieta", y = "Ganho de peso em 16 semanas (libras)", fill = "Sexo") +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+resumo <- dados %>%
+  group_by(Dieta = treatment, Sexo = sex) %>%
+  summarise(n = n(), media = mean(ganho), dp = sd(ganho), .groups = "drop") %>%
+  mutate(media = br(media), dp = br(dp))
+
+kable(resumo, align = "llrrr",
+      col.names = c("Dieta", "Sexo", "Animais", "Ganho médio (libras)", "Desvio padrão"))
+```
+
+## Tabela da ANOVA
+
+```{r}
+tabela <- data.frame(
+  Fonte = c("Baias (blocos)", "Dieta", "Sexo", "Dieta × Sexo", "Resíduo"),
+  GL = tab$Df,
+  SQ = br(tab$`Sum Sq`),
+  QM = br(tab$`Mean Sq`),
+  Fv = c(br(tab$`F value`[1:4], 2), "-"),
+  p = c(fmt_p(tab$`Pr(>F)`[1:4]), "-")
+)
+
+kable(tabela, align = "lrrrrr",
+      col.names = c("Fonte de variação", "GL", "Soma de quadrados",
+                    "Quadrado médio", "F", "Valor-p"))
+```
+
+## Interação entre dieta e sexo
+
+```{r}
+#| fig-width: 7
+#| fig-height: 4
+medias <- dados %>%
+  group_by(treatment, sex) %>%
+  summarise(m = mean(ganho), .groups = "drop")
+
+ggplot(medias, aes(x = treatment, y = m, group = sex, color = sex)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  scale_color_manual(values = c("#7F8C8D", "#12355B")) +
+  labs(x = "Dieta", y = "Ganho médio (libras)", color = "Sexo") +
+  theme_minimal(base_size = 13)
+```
+
+Linhas aproximadamente paralelas indicam que o efeito da dieta é parecido para machos e fêmeas. Linhas que se cruzam ou se afastam indicam interação.
+
+## Comparação entre dietas
+
+```{r}
+tk <- TukeyHSD(modelo, "treatment")$treatment
+tabela_tk <- data.frame(
+  Comparacao = rownames(tk),
+  Diferenca = br(tk[, "diff"]),
+  IC = paste0(br(tk[, "lwr"]), " a ", br(tk[, "upr"])),
+  p = fmt_p(tk[, "p adj"])
+)
+```
+
+`r ifelse(p_dieta < 0.05, "Como a ANOVA indicou efeito da dieta, abaixo está a comparação entre pares de dietas (teste de Tukey):", "Como a ANOVA não indicou efeito da dieta, a tabela abaixo é apenas informativa: nenhuma diferença entre dietas deve ser apresentada como confirmada.")`
+
+```{r}
+kable(tabela_tk, align = "lrrr", row.names = FALSE,
+      col.names = c("Comparação", "Diferença média (libras)",
+                    "IC de 95% da diferença", "Valor-p ajustado"))
+```
+
+## Verificação dos pressupostos
+
+```{r}
+sh <- shapiro.test(residuals(modelo))
+bt <- bartlett.test(ganho ~ interaction(treatment, sex), data = dados)
+ok <- sh$p.value > 0.05 & bt$p.value > 0.05
+```
+
+```{r}
+#| layout-ncol: 2
+#| fig-width: 5
+#| fig-height: 4
+res <- data.frame(ajustado = fitted(modelo), residuo = residuals(modelo))
+
+ggplot(res, aes(sample = residuo)) +
+  stat_qq() + stat_qq_line() +
+  labs(title = "Normalidade dos resíduos", x = "Quantis teóricos", y = "Resíduos") +
+  theme_minimal(base_size = 13)
+
+ggplot(res, aes(x = ajustado, y = residuo)) +
+  geom_point() +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(title = "Resíduos e valores ajustados", x = "Valores ajustados", y = "Resíduos") +
+  theme_minimal(base_size = 13)
+```
+
+- **Normalidade (Shapiro-Wilk):** valor-p `r fmt_p(sh$p.value)`.
+- **Variâncias iguais entre grupos (Bartlett):** valor-p `r fmt_p(bt$p.value)`.
+
+`r ifelse(ok, "Os testes não indicam violação dos pressupostos. Com apenas 30 animais, porém, esses testes têm pouco poder, então os gráficos também foram examinados.", "Algum dos testes indica violação de pressupostos. Os resultados devem ser interpretados com cautela.")`
+
+## Limitações
+
+- São apenas 30 animais, e cada combinação de dieta e sexo tem 5 observações, o que dá pouco poder para detectar diferenças pequenas.
+- Não encontrar evidência de efeito não prova que as dietas sejam iguais: com 30 animais, diferenças moderadas podem passar despercebidas.
+- As dietas aparecem como A, B e C, sem descrição da composição nos dados.
+- O ganho foi calculado como peso final menos peso inicial. O peso inicial pode influenciar o ganho e não foi usado como covariável.
+- O experimento é antigo (1936), e os resultados valem para as condições dele.
