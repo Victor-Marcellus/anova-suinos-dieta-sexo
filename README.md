@@ -4,7 +4,7 @@
 
 Exemplo de **ANOVA com dois fatores em blocos**, no estilo de um experimento de zootecnia.
 
-**[Ler o relatório completo (PDF)](relatorio-anova-suinos.pdf)**
+**[Ler o relatório completo (PDF)](relatorio_anova_suinos.pdf)**
 
 ## Principais resultados
 
